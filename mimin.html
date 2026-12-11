@@ -449,8 +449,13 @@
         ];
 
         function getSupabaseCredentials() {
-            const url = localStorage.getItem(STORAGE_SB_URL) || DEFAULT_SUPABASE_URL;
-            const key = localStorage.getItem(STORAGE_SB_KEY) || DEFAULT_SUPABASE_ANON_KEY;
+            let url = (localStorage.getItem(STORAGE_SB_URL) || DEFAULT_SUPABASE_URL).trim();
+            const key = (localStorage.getItem(STORAGE_SB_KEY) || DEFAULT_SUPABASE_ANON_KEY).trim();
+            if (url && !url.includes("GANTI-PROJECT-ID")) {
+                try {
+                    url = new URL(url).origin;
+                } catch (e) {}
+            }
             return { url, key };
         }
 
@@ -645,9 +650,13 @@
         }
 
         async function saveAllSettings() {
-            const sbUrlInput = document.getElementById('cfgSupabaseUrl').value.trim();
+            let sbUrlInput = document.getElementById('cfgSupabaseUrl').value.trim();
             const sbKeyInput = document.getElementById('cfgSupabaseKey').value.trim();
             if (sbUrlInput && sbKeyInput) {
+                try {
+                    sbUrlInput = new URL(sbUrlInput).origin;
+                    document.getElementById('cfgSupabaseUrl').value = sbUrlInput;
+                } catch (e) {}
                 localStorage.setItem(STORAGE_SB_URL, sbUrlInput);
                 localStorage.setItem(STORAGE_SB_KEY, sbKeyInput);
                 supabaseClient = initSupabaseClient();
