@@ -146,10 +146,18 @@
                     <h2 id="adminPageTitle" class="font-extrabold text-base sm:text-lg text-slate-900">Ringkasan Sistem & API</h2>
                 </div>
 
-                <button onclick="saveAllSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 flex items-center gap-2 transition">
-                    <i class="fa-solid fa-floppy-disk"></i>
-                    <span>Simpan Perubahan</span>
-                </button>
+                <div class="flex items-center gap-2">
+                    <button onclick="openExportModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/20 flex items-center gap-2 transition" title="Salin kode konfigurasi untuk dipasang permanen di index.html">
+                        <i class="fa-solid fa-code"></i>
+                        <span class="hidden sm:inline">Ekspor Kode Global</span>
+                        <span class="sm:hidden">Ekspor</span>
+                    </button>
+
+                    <button onclick="saveAllSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 flex items-center gap-2 transition">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Perubahan</span>
+                    </button>
+                </div>
             </header>
 
             <!-- Toast Notifikasi -->
@@ -282,6 +290,20 @@
                             <textarea id="cfgAd7Code" rows="3" placeholder="Tempel kode banner modal..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
                     </div>
+
+                    <!-- Kotak Ekspor Kode Konfigurasi Global -->
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-globe text-emerald-600"></i>
+                                Publikasikan Iklan ke Semua Pengunjung (HP & Desktop)
+                            </h4>
+                            <p class="text-[11px] text-emerald-700 mt-0.5">Setelah klik <strong>Simpan Perubahan</strong>, klik tombol di samping untuk menyalin kode konfigurasi permanen dan tempelkan ke bagian <code>GLOBAL_DEFAULT_CONFIG</code> di <code>index.html</code>.</p>
+                        </div>
+                        <button type="button" onclick="openExportModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0 transition">
+                            <i class="fa-solid fa-file-export mr-1"></i> Ekspor Kode Konfigurasi
+                        </button>
+                    </div>
                 </section>
 
                 <!-- TAB 4: KEAMANAN & PIN ADMIN -->
@@ -302,6 +324,33 @@
                 </section>
 
             </main>
+        </div>
+    </div>
+
+    <!-- MODAL EKSPOR KODE KONFIGURASI GLOBAL -->
+    <div id="exportModal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="font-extrabold text-base sm:text-lg text-slate-900">Ekspor Kode Konfigurasi Permanen</h3>
+                    <p class="text-xs text-slate-500">Salin kode di bawah ini dan gantikan bagian <code>const GLOBAL_DEFAULT_CONFIG = { ... };</code> di dalam <code>index.html</code>.</p>
+                </div>
+                <button onclick="closeExportModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <textarea id="exportedConfigTextarea" rows="12" readonly class="w-full p-3.5 rounded-2xl bg-slate-950 text-emerald-400 font-mono text-xs border border-slate-800 focus:outline-none"></textarea>
+
+            <div class="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1">
+                <button type="button" onclick="closeExportModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    Tutup
+                </button>
+                <button type="button" onclick="copyExportedConfig()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 transition">
+                    <i class="fa-regular fa-copy"></i>
+                    <span>Salin Kode Konfigurasi</span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -530,6 +579,36 @@
             document.getElementById('toastText').textContent = msg;
             toast.classList.remove('hidden');
             setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+
+        // ============================================================
+        // EKSPOR KONFIGURASI GLOBAL UNTUK DITANAM KE INDEX.HTML
+        // ============================================================
+        function openExportModal() {
+            // Pastikan perubahan terbaru di form ikut tersimpan sebelum diekspor
+            saveAllSettings();
+
+            const jsonFormatted = JSON.stringify(currentConfig, null, 4);
+            const exportCode = `const GLOBAL_DEFAULT_CONFIG = ${jsonFormatted};`;
+
+            document.getElementById('exportedConfigTextarea').value = exportCode;
+            document.getElementById('exportModal').classList.remove('hidden');
+        }
+
+        function closeExportModal() {
+            document.getElementById('exportModal').classList.add('hidden');
+        }
+
+        function copyExportedConfig() {
+            const textarea = document.getElementById('exportedConfigTextarea');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast("Kode GLOBAL_DEFAULT_CONFIG berhasil disalin ke clipboard!");
+            } catch (err) {
+                showToast("Silakan tekan Ctrl+C untuk menyalin kode.");
+            }
         }
     </script>
 </body>
