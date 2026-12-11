@@ -211,13 +211,13 @@
                 <button onclick="openStaticPage('panduan')" class="header-link px-3 py-2 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition">Panduan</button>
                 <button onclick="openStaticPage('dmca')" class="header-link px-3 py-2 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition">DMCA</button>
             </nav>
-
-            <div class="flex items-center gap-2 shrink-0">
-                <button id="topbarInstallBtn" onclick="installPWA()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-bold border border-indigo-200 transition">
+            <!-- Kanan: Tombol Install App & Status -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button id="topbarInstallBtn" onclick="installPWA()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-bold border border-indigo-200 transition">
                     <i class="fa-solid fa-download"></i>
                     <span>Install App</span>
                 </button>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                <span class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span class="hidden sm:inline">Online</span>
                     <span class="sm:hidden">HD</span>
@@ -535,29 +535,51 @@
 
     <script>
         // ============================================================
-        // 1. KONFIGURASI & RENDER IKLAN ADSTERRA / ADSENSE / HILLTOPADS
+        // 1. KONFIGURASI DEFAULT GLOBAL (TAMPIL DI SEMUA HP & LAPTOP)
         // ============================================================
         const DEFAULT_API_ENDPOINT = "https://savidpro.vercel.app/api/download";
         const STORAGE_CONFIG_KEY = "savevidpro_admin_config_v1";
         const STORAGE_HISTORY_KEY = "savevidpro_download_history_v1";
 
+        // Tempelkan kode Adsterra / AdSense Anda di sini agar otomatis muncul di SEMUA HP & Browser pengunjung!
+        const GLOBAL_DEFAULT_CONFIG = {
+            brandName: "SaveVidPro",
+            apiEndpoint: DEFAULT_API_ENDPOINT,
+            adsEnabled: true,
+            adDirectUrl: "https://ardance.org/4/4985f641817af2a86ec85a8b6df2a9de",
+            adTexts: {
+                ad3: "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Sponsor)"
+            },
+            adCodes: {
+                headScript: ``,
+                socialPopCode: ``,
+                ad1Code: `<script> atOptions = { 'key' : '275bc5764271dcade34b31e827f0c7a0', 'format' : 'iframe', 'height' : 90, 'width' : 728, 'params' : {} }; <\/script><script src="https://bellnewyork.org/22/275bc5764271dcade34b31e827f0c7a0/invoke.js"><\/script>`,
+                ad2Code: `<script> atOptions = { 'key' : '93c82a93af93229d8a7ef0ccf712d235', 'format' : 'iframe', 'height' : 250, 'width' : 300, 'params' : {} }; <\/script><script src="https://bellnewyork.org/22/93c82a93af93229d8a7ef0ccf712d235/invoke.js"><\/script>`,
+                ad4Code: ``,
+                ad5Code: `<script> atOptions = { 'key' : '93c82a93af93229d8a7ef0ccf712d235', 'format' : 'iframe', 'height' : 250, 'width' : 300, 'params' : {} }; <\/script><script src="https://bellnewyork.org/22/93c82a93af93229d8a7ef0ccf712d235/invoke.js"><\/script>`,
+                ad6Code: `<script> atOptions = { 'key' : '275bc5764271dcade34b31e827f0c7a0', 'format' : 'iframe', 'height' : 90, 'width' : 728, 'params' : {} }; <\/script><script src="https://bellnewyork.org/22/275bc5764271dcade34b31e827f0c7a0/invoke.js"><\/script>`,
+                ad7Code: `<script> atOptions = { 'key' : '93c82a93af93229d8a7ef0ccf712d235', 'format' : 'iframe', 'height' : 250, 'width' : 300, 'params' : {} }; <\/script><script src="https://bellnewyork.org/22/93c82a93af93229d8a7ef0ccf712d235/invoke.js"><\/script>`
+            },
+            enabledPlatforms: {
+                tiktok: true, instagram: true, facebook: true, youtube: true,
+                x: true, threads: true, pinterest: true, snackvideo: true, suno: true
+            }
+        };
+
         function getAppConfig() {
             try {
                 const saved = localStorage.getItem(STORAGE_CONFIG_KEY);
-                if (saved) return JSON.parse(saved);
-            } catch (e) {}
-            return {
-                brandName: "SaveVidPro",
-                apiEndpoint: DEFAULT_API_ENDPOINT,
-                adsEnabled: true,
-                adDirectUrl: "",
-                adTexts: {},
-                adCodes: {},
-                enabledPlatforms: {
-                    tiktok: true, instagram: true, facebook: true, youtube: true,
-                    x: true, threads: true, pinterest: true, snackvideo: true, suno: true
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    return {
+                        ...GLOBAL_DEFAULT_CONFIG,
+                        ...parsed,
+                        adCodes: { ...GLOBAL_DEFAULT_CONFIG.adCodes, ...(parsed.adCodes || {}) },
+                        adTexts: { ...GLOBAL_DEFAULT_CONFIG.adTexts, ...(parsed.adTexts || {}) }
+                    };
                 }
-            };
+            } catch (e) {}
+            return GLOBAL_DEFAULT_CONFIG;
         }
 
         const appConfig = getAppConfig();
