@@ -18,6 +18,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- Font Awesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Supabase JS SDK v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <script>
         tailwind.config = {
@@ -535,13 +537,22 @@
 
     <script>
         // ============================================================
-        // 1. KONFIGURASI DEFAULT GLOBAL (TAMPIL DI SEMUA HP & LAPTOP)
+        // 1. KONEKSI DATABASE SUPABASE & KONFIGURASI DEFAULT GLOBAL
         // ============================================================
+        const SUPABASE_URL = "https://GANTI-PROJECT-ID.supabase.co";
+        const SUPABASE_ANON_KEY = "GANTI-DENGAN-SUPABASE-ANON-PUBLIC-KEY-ANDA";
+
         const DEFAULT_API_ENDPOINT = "https://savidpro.vercel.app/api/download";
         const STORAGE_CONFIG_KEY = "savevidpro_admin_config_v1";
         const STORAGE_HISTORY_KEY = "savevidpro_download_history_v1";
 
-        // Tempelkan kode Adsterra / AdSense Anda di sini agar otomatis muncul di SEMUA HP & Browser pengunjung!
+        let supabaseClient = null;
+        if (SUPABASE_URL && !SUPABASE_URL.includes("GANTI-PROJECT-ID") && window.supabase) {
+            try {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            } catch (e) {}
+        }
+
         const GLOBAL_DEFAULT_CONFIG = {
             "brandName": "SaveVidPro",
             "apiEndpoint": "https://savidpro.vercel.app/api/download",
@@ -561,19 +572,12 @@
                 "ad7Code": "<script>   atOptions = {     'key' : '93c82a93af93229d8a7ef0ccf712d235',     'format' : 'iframe',     'height' : 250,     'width' : 300,     'params' : {}   }; <\/script> <script data-cfasync=\"false\" src=\"https://bellnewyork.org/22/93c82a93af93229d8a7ef0ccf712d235\"><\/script>"
             },
             "enabledPlatforms": {
-                "tiktok": true,
-                "instagram": true,
-                "facebook": true,
-                "youtube": true,
-                "x": true,
-                "threads": true,
-                "pinterest": true,
-                "snackvideo": true,
-                "suno": true
+                "tiktok": true, "instagram": true, "facebook": true, "youtube": true,
+                "x": true, "threads": true, "pinterest": true, "snackvideo": true, "suno": true
             }
         };
 
-        function getAppConfig() {
+        function getCachedConfig() {
             try {
                 const saved = localStorage.getItem(STORAGE_CONFIG_KEY);
                 if (saved) {
@@ -589,52 +593,70 @@
             return GLOBAL_DEFAULT_CONFIG;
         }
 
-        const appConfig = getAppConfig();
-        const BRAND = appConfig.brandName || "SaveVidPro";
+        let appConfig = getCachedConfig();
+        let BRAND = appConfig.brandName || "SaveVidPro";
 
-        // Deteksi apakah string berisi tag HTML/Script iklan
-        function containsAdMarkup(str) {
-            return typeof str === "string" && /<(script|ins|iframe|div|a|img)\b/i.test(str.trim());
+        // Sinkronisasi pengaturan terbaru dari Supabase secara background
+        async function syncConfigFromSupabase() {
+            if (!supabaseClient) return;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('site_settings')
+                    .select('config')
+                    .eq('id', 1)
+                    .single();
+
+                if (!error && data && data.config && Object.keys(data.config).length > 0) {
+                    appConfig = {
+                        ...GLOBAL_DEFAULT_CONFIG,
+                        ...data.config,
+                        adCodes: { ...GLOBAL_DEFAULT_CONFIG.adCodes, ...(data.config.adCodes || {}) },
+                        adTexts: { ...GLOBAL_DEFAULT_CONFIG.adTexts, ...(data.config.adTexts || {}) }
+                    };
+                    BRAND = appConfig.brandName || "SaveVidPro";
+                    localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(appConfig));
+                    applyAdminConfig();
+                }
+            } catch (err) {}
         }
 
-        // Render banner Adsterra (atOptions) & network lain di dalam isolated iframe srcdoc
-        // agar setiap slot memiliki ruang variabel global sendiri dan tidak saling menimpa!
-        function renderBannerInSafeFrame(containerEl, rawCode, defaultWidth = 300, defaultHeight = 250) {
-            if (!containerEl || !rawCode || !rawCode.trim()) return;
+        // Mencatat setiap hasil generate ke database analitik Supabase
+        async function logGenerateAnalytics(platformKey, title, mediaUrl) {
+            if (!supabaseClient) return;
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            try {
+                await supabaseClient.from('download_logs').insert([{
+                    platform: platformKey || 'other',
+                    media_title: (title || '').slice(0, 140),
+                    media_url: (mediaUrl || '').slice(0, 250),
+                    status: 'success',
+                    device_type: isMobile ? 'mobile' : 'desktop'
+                }]);
+            } catch (e) {}
+        }
 
-            // Ekstrak ukuran width & height otomatis dari kode atOptions Adsterra jika ada
-            const wMatch = rawCode.match(/['"]width['"]\s*:\s*(\d+)/i);
-            const hMatch = rawCode.match(/['"]height['"]\s*:\s*(\d+)/i);
-            const width = wMatch ? parseInt(wMatch[1], 10) : defaultWidth;
-            const height = hMatch ? parseInt(hMatch[1], 10) : defaultHeight;
-
+        // ============================================================
+        // 2. RENDER IKLAN TERISOLASI (MENDUKUNG ADSTERRA, ADSENSE, DLL.)
+        // ============================================================
+        function renderIsolatedAd(containerEl, htmlCode, width, height, isFullWidth = false) {
+            if (!containerEl || !htmlCode || !htmlCode.trim()) return;
             containerEl.innerHTML = "";
             const iframe = document.createElement("iframe");
-            iframe.style.width = width ? `${width}px` : "100%";
-            iframe.style.maxWidth = "100%";
-            iframe.style.height = height ? `${height}px` : "250px";
             iframe.style.border = "none";
             iframe.style.overflow = "hidden";
             iframe.style.display = "block";
             iframe.style.margin = "0 auto";
+            iframe.style.maxWidth = "100%";
+            iframe.style.width = isFullWidth ? "100%" : (width ? `${width}px` : "100%");
+            iframe.style.height = height ? `${height}px` : "250px";
             iframe.setAttribute("scrolling", "no");
-            iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation");
+            iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-top-navigation-by-user-activation");
 
-            iframe.srcdoc = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: transparent; overflow: hidden; }
-</style>
-</head>
-<body>${rawCode}</body>
-</html>`;
-
+            const docHtml = `<!DOCTYPE html><html><head><base target="_blank"><style>*{box-sizing:border-box;margin:0;padding:0;}body{display:flex;justify-content:center;align-items:center;min-height:100vh;background:transparent;overflow:hidden;}</style></head><body>${htmlCode}</body></html>`;
+            iframe.srcdoc = docHtml;
             containerEl.appendChild(iframe);
         }
 
-        // Eksekusi skrip global (Social Bar, Popunder, Auto Ads) di luar iframe
         function injectGlobalScript(containerEl, htmlCode) {
             if (!containerEl || !htmlCode || !htmlCode.trim()) return;
             const temp = document.createElement("div");
@@ -664,59 +686,23 @@
             });
 
             if (appConfig.adsEnabled) {
-                const texts = appConfig.adTexts || {};
-                const codes = appConfig.adCodes || {};
-
-                // Helper pintar: membaca dari adCodes baru ATAU fallback dari adTexts jika user menempel <script> di form lama
-                const resolveSlotCode = (codeVal, textVal) => {
-                    if (containsAdMarkup(codeVal)) return codeVal;
-                    if (containsAdMarkup(textVal)) return textVal;
-                    return "";
-                };
-
-                // Slot 1 (728x90)
-                const s1 = resolveSlotCode(codes.ad1Code, texts.ad1);
-                if (s1) renderBannerInSafeFrame(document.getElementById('adContainer1'), s1, 728, 90);
-                else if (texts.ad1) document.getElementById('adText1').textContent = texts.ad1;
-
-                // Slot 2 (300x250 / 336x280)
-                const s2 = resolveSlotCode(codes.ad2Code, texts.ad2);
-                if (s2) renderBannerInSafeFrame(document.getElementById('adContainer2'), s2, 300, 250);
-                else if (texts.ad2) document.getElementById('adText2').textContent = texts.ad2;
-
-                // Slot 3 (Direct Link URL Adsterra / HilltopAds)
-                const directUrl = appConfig.adDirectUrl || (texts.ad3 && texts.ad3.startsWith('http') ? texts.ad3 : "");
-                if (directUrl) {
-                    document.getElementById('adDirectLink3').href = directUrl;
-                    if (texts.ad3 && !texts.ad3.startsWith('http')) {
-                        document.getElementById('adDirectLink3').textContent = texts.ad3;
-                    }
-                } else if (texts.ad3) {
-                    document.getElementById('adDirectLink3').textContent = texts.ad3;
+                if (appConfig.adTexts && appConfig.adTexts.ad3) {
+                    document.getElementById('adDirectLink3').textContent = appConfig.adTexts.ad3;
+                }
+                if (appConfig.adDirectUrl) {
+                    document.getElementById('adDirectLink3').href = appConfig.adDirectUrl;
                 }
 
-                // Slot 4 (Native / Multiplex)
-                const s4 = resolveSlotCode(codes.ad4Code, texts.ad4);
-                if (s4) renderBannerInSafeFrame(document.getElementById('adContainer4'), s4, null, 280);
-
-                // Slot 5 (Sidebar 300x250)
-                const s5 = resolveSlotCode(codes.ad5Code, texts.ad5);
-                if (s5) renderBannerInSafeFrame(document.getElementById('adContainer5'), s5, 300, 250);
-                else if (texts.ad5) document.getElementById('adText5').textContent = texts.ad5;
-
-                // Slot 6 (Sticky Bottom Anchor 728x90 / 320x50)
-                const s6 = resolveSlotCode(codes.ad6Code, texts.ad6);
-                if (s6) renderBannerInSafeFrame(document.getElementById('adContainer6'), s6, 728, 90);
-                else if (texts.ad6) document.getElementById('adText6').textContent = texts.ad6;
-
-                // Slot 7 (Modal Popup 300x250)
-                const s7 = resolveSlotCode(codes.ad7Code, texts.ad7);
-                if (s7) renderBannerInSafeFrame(document.getElementById('adContainer7'), s7, 300, 250);
-                else if (texts.ad7) document.getElementById('adText7').textContent = texts.ad7;
-
-                // Global Head & Social Bar / Popunder
+                const codes = appConfig.adCodes || {};
                 if (codes.headScript) injectGlobalScript(document.head, codes.headScript);
                 if (codes.socialPopCode) injectGlobalScript(document.getElementById('globalAdScriptsContainer'), codes.socialPopCode);
+
+                if (codes.ad1Code) renderIsolatedAd(document.getElementById('adContainer1'), codes.ad1Code, 728, 90);
+                if (codes.ad2Code) renderIsolatedAd(document.getElementById('adContainer2'), codes.ad2Code, 728, 90);
+                if (codes.ad4Code) renderIsolatedAd(document.getElementById('adContainer4'), codes.ad4Code, null, 280, true);
+                if (codes.ad5Code) renderIsolatedAd(document.getElementById('adContainer5'), codes.ad5Code, 300, 250);
+                if (codes.ad6Code) renderIsolatedAd(document.getElementById('adContainer6'), codes.ad6Code, 728, 90);
+                if (codes.ad7Code) renderIsolatedAd(document.getElementById('adContainer7'), codes.ad7Code, 300, 250);
             }
 
             if (appConfig.enabledPlatforms) {
@@ -730,101 +716,91 @@
         }
 
         // ============================================================
-        // 2. KONTEN HALAMAN STATIS LENGKAP
+        // 3. KONTEN HALAMAN STATIS & NAVIGASI HAMBURGER
         // ============================================================
-        const STATIC_PAGES = {
-            panduan: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Pusat Bantuan</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Panduan Lengkap Cara Download Video & Audio</h1>
-                    <p class="text-xs text-slate-400 mt-1">Terakhir diperbarui: Desember 2026</p>
-                </div>
-                <p class="text-sm sm:text-base"><strong>${BRAND}</strong> memudahkan Anda menyimpan video, foto, GIF, dan lagu AI dari 9 platform populer secara gratis tanpa perlu menginstal aplikasi tambahan di Android, iPhone (iOS), maupun PC/Laptop.</p>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-6">
-                    <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
-                        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center mb-3">1</div>
-                        <h3 class="font-bold text-slate-900 mb-1">Salin Tautan (Copy Link)</h3>
-                        <p class="text-xs text-slate-600">Buka aplikasi atau situs sosial media (TikTok, IG, YouTube, FB, X, Threads, Pinterest, SnackVideo, atau Suno AI), ketuk ikon <strong>Bagikan (Share)</strong> lalu pilih <strong>Salin Tautan</strong>.</p>
+        function getStaticPageHtml(pageKey) {
+            const pages = {
+                panduan: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Pusat Bantuan</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Panduan Lengkap Cara Download Video & Audio</h1>
                     </div>
-                    <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
-                        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center mb-3">2</div>
-                        <h3 class="font-bold text-slate-900 mb-1">Tempel di Kolom Input</h3>
-                        <p class="text-xs text-slate-600">Kembali ke beranda <strong>${BRAND}</strong>, klik tombol <strong>Tempel</strong> agar tautan otomatis masuk dan sistem langsung mendeteksi platformnya.</p>
+                    <p class="text-sm sm:text-base"><strong>${BRAND}</strong> memudahkan Anda menyimpan video, foto, GIF, dan lagu AI dari 9 platform populer secara gratis tanpa aplikasi tambahan.</p>
+                    <ol class="list-decimal list-inside text-sm space-y-2 text-slate-600">
+                        <li><strong>Salin Tautan (Copy Link):</strong> Buka aplikasi sosial media (TikTok, IG, YouTube, FB, X, Threads, Pinterest, SnackVideo, atau Suno AI), ketuk ikon Bagikan lalu pilih Salin Tautan.</li>
+                        <li><strong>Tempel di Kolom Input:</strong> Klik tombol <strong>Tempel</strong> agar tautan otomatis masuk dan sistem mendeteksi platformnya.</li>
+                        <li><strong>Pilih Format & Unduh:</strong> Tekan <strong>Download</strong> lalu pilih MP4 Full HD (Tanpa Watermark) atau Audio MP3.</li>
+                    </ol>
+                `,
+                about: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Profil Layanan</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Tentang Kami (About Us)</h1>
                     </div>
-                    <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
-                        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center mb-3">3</div>
-                        <h3 class="font-bold text-slate-900 mb-1">Pilih Format & Unduh</h3>
-                        <p class="text-xs text-slate-600">Tekan <strong>Download</strong>, lalu pilih kualitas <strong>MP4 Full HD (Tanpa Watermark)</strong>, <strong>Foto HD</strong>, atau <strong>Audio MP3</strong> sesuai kebutuhan.</p>
+                    <p class="text-sm sm:text-base"><strong>${BRAND}</strong> adalah utilitas web modern berbasis Progressive Web App (PWA) yang dirancang untuk membantu pengguna menyimpan konten media publik favorit mereka secara offline dengan cepat dan aman.</p>
+                `,
+                privacy: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Kebijakan Privasi</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Privacy Policy</h1>
                     </div>
-                </div>
-            `,
-            about: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Profil Layanan</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Tentang Kami (About Us)</h1>
-                </div>
-                <p class="text-sm sm:text-base"><strong>${BRAND}</strong> adalah utilitas web modern berbasis teknologi <em>Progressive Web App (PWA)</em> yang dirancang untuk membantu pengguna menyimpan konten media publik favorit mereka untuk keperluan arsip pribadi, edukasi, maupun referensi kreatif secara offline.</p>
-            `,
-            privacy: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Kebijakan Privasi</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Privacy Policy</h1>
-                </div>
-                <p class="text-sm">Privasi pengunjung adalah prioritas utama bagi <strong>${BRAND}</strong>. Kami tidak menyimpan salinan video, audio, maupun gambar yang Anda unduh di server kami. Untuk menjaga layanan ini tetap gratis, kami bekerja sama dengan mitra periklanan pihak ketiga seperti Google AdSense, Adsterra, HilltopAds, dan MGID.</p>
-            `,
-            terms: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Aturan Penggunaan</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Terms of Use</h1>
-                </div>
-                <p class="text-sm">Alat ini disediakan semata-mata untuk membantu pengguna mengunduh konten media publik untuk konsumsi pribadi secara offline. Anda dilarang mendistribusikan ulang materi berhak cipta milik pihak lain tanpa izin pemilik hak cipta asli.</p>
-            `,
-            cookies: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Transparansi Data</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Cookie Policy</h1>
-                </div>
-                <p class="text-sm">${BRAND} menggunakan penyimpanan lokal (Local Storage) untuk riwayat unduhan Anda dan cookie mitra iklan pihak ketiga untuk menayangkan iklan yang relevan.</p>
-            `,
-            disclaimer: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Penafian Hukum</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Disclaimer</h1>
-                </div>
-                <p class="text-sm"><strong>${BRAND}</strong> adalah alat bantu pengunduh media independen dan tidak berafiliasi dengan TikTok, Instagram, Facebook, Threads, YouTube, X, Pinterest, SnackVideo, maupun Suno AI.</p>
-            `,
-            dmca: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Perlindungan Kekayaan Intelektual</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">DMCA & Kebijakan Hak Cipta</h1>
-                </div>
-                <p class="text-sm"><strong>${BRAND}</strong> menghormati hak kekayaan intelektual dan mematuhi ketentuan DMCA. Kami tidak menyimpan file video atau audio apa pun di server kami.</p>
-            `,
-            contact: `
-                <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Layanan Pengguna</span>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Hubungi Kami (Contact Us)</h1>
-                </div>
-                <form onsubmit="handleContactSubmit(event)" class="max-w-lg space-y-4 pt-2">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Anda</label>
-                        <input type="text" required placeholder="Masukkan nama lengkap..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500">
+                    <p class="text-sm"><strong>${BRAND}</strong> tidak menyimpan salinan file video atau audio yang Anda unduh di server kami. Kami menggunakan mitra periklanan pihak ketiga (seperti Google AdSense dan Adsterra) yang dapat menggunakan cookie untuk menayangkan iklan yang relevan.</p>
+                `,
+                terms: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Aturan Penggunaan</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Terms of Use</h1>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Email</label>
-                        <input type="email" required placeholder="nama@email.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500">
+                    <p class="text-sm">Layanan <strong>${BRAND}</strong> disediakan semata-mata untuk penggunaan pribadi dan non-komersial. Pengguna wajib menghormati hak cipta pemilik konten asli dan mematuhi ketentuan layanan platform sumber.</p>
+                `,
+                cookies: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Transparansi Data</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Cookie Policy</h1>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Pesan</label>
-                        <textarea rows="4" required placeholder="Tuliskan detail pesan..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                    <p class="text-sm">Situs ini memanfaatkan Local Storage browser untuk menyimpan riwayat unduhan terakhir Anda secara lokal serta cookie periklanan dari mitra jaringan iklan.</p>
+                `,
+                disclaimer: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Penafian Hukum</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Disclaimer</h1>
                     </div>
-                    <button type="submit" class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition">
-                        Kirim Pesan Sekarang
-                    </button>
-                    <p id="contactFeedback" class="hidden text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 p-3 rounded-xl"></p>
-                </form>
-            `
-        };
+                    <p class="text-sm"><strong>${BRAND}</strong> tidak berafiliasi, tidak disponsori, dan tidak didukung secara resmi oleh TikTok, Meta (Instagram/Facebook/Threads), Google (YouTube), X, Pinterest, SnackVideo, maupun Suno AI.</p>
+                `,
+                dmca: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Hak Cipta</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">DMCA & Kebijakan Hak Cipta</h1>
+                    </div>
+                    <p class="text-sm"><strong>${BRAND}</strong> tidak meng-host file media apa pun di server kami. Jika Anda pemegang hak cipta dan ingin memblokir tautan tertentu, silakan hubungi kami melalui halaman Kontak.</p>
+                `,
+                contact: `
+                    <div class="border-b border-slate-200 pb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Layanan Pengguna</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">Hubungi Kami (Contact Us)</h1>
+                    </div>
+                    <form onsubmit="handleContactSubmit(event)" class="max-w-lg space-y-4 pt-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Anda</label>
+                            <input type="text" required placeholder="Masukkan nama lengkap..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Email</label>
+                            <input type="email" required placeholder="nama@email.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Pesan</label>
+                            <textarea rows="4" required placeholder="Tuliskan pesan atau laporan Anda..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+                        <button type="submit" class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition">
+                            Kirim Pesan Sekarang
+                        </button>
+                        <p id="contactFeedback" class="hidden text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 p-3 rounded-xl"></p>
+                    </form>
+                `
+            };
+            return pages[pageKey] || pages.panduan;
+        }
 
         function handleContactSubmit(e) {
             e.preventDefault();
@@ -834,21 +810,13 @@
             e.target.reset();
         }
 
-        // ============================================================
-        // 3. NAVIGASI HAMBURGER & VIEW
-        // ============================================================
         const hamburgerDrawer = document.getElementById('hamburgerDrawer');
         const drawerBackdrop = document.getElementById('drawerBackdrop');
 
         function toggleHamburgerMenu() {
             const isClosed = hamburgerDrawer.classList.contains('-translate-x-full');
-            if (isClosed) {
-                hamburgerDrawer.classList.remove('-translate-x-full');
-                drawerBackdrop.classList.remove('hidden');
-            } else {
-                hamburgerDrawer.classList.add('-translate-x-full');
-                drawerBackdrop.classList.add('hidden');
-            }
+            hamburgerDrawer.classList.toggle('-translate-x-full', !isClosed);
+            drawerBackdrop.classList.toggle('hidden', !isClosed);
         }
 
         function navigateToHome(platformKey = 'all') {
@@ -859,10 +827,9 @@
         }
 
         function openStaticPage(pageKey) {
-            const contentHtml = STATIC_PAGES[pageKey] || STATIC_PAGES.panduan;
             document.getElementById('homeWorkspaceView').classList.add('hidden');
             document.getElementById('staticPagesView').classList.remove('hidden');
-            document.getElementById('staticPageContent').innerHTML = contentHtml;
+            document.getElementById('staticPageContent').innerHTML = getStaticPageHtml(pageKey);
 
             document.querySelectorAll('.static-tab-btn').forEach(btn => {
                 if (btn.dataset.staticTab === pageKey) {
@@ -873,24 +840,103 @@
                     btn.classList.add('text-slate-300', 'hover:bg-white/10');
                 }
             });
-
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         // ============================================================
-        // 4. DATA PLATFORM
+        // 4. TEMA PLATFORM & DETEKSI OTOMATIS
         // ============================================================
         const PLATFORMS = {
-            all: { name: "Semua Platform", title: "All-in-One Video & Audio Downloader", desc: "Tempel tautan dari TikTok, IG Reels, Facebook, YouTube & Shorts, X, Threads, Pinterest, SnackVideo, atau Suno AI untuk mengunduh kualitas HD.", placeholder: "Tempel tautan video, foto, atau lagu di sini...", badge: "Deteksi Otomatis 9 Platform", icon: "fa-solid fa-wand-magic-sparkles", heroClass: "from-slate-900 via-indigo-950 to-slate-900" },
-            tiktok: { name: "TikTok", title: "TikTok Video & MP3 Downloader Tanpa Watermark", desc: "Simpan video TikTok kualitas Full HD (MP4) tanpa logo/tanda air atau ekstrak musiknya (MP3).", placeholder: "Tempel tautan TikTok (https://vt.tiktok.com/...)", badge: "TikTok No Watermark HD", icon: "fa-brands fa-tiktok", heroClass: "from-slate-950 via-zinc-900 to-rose-950" },
-            instagram: { name: "Instagram Reels", title: "Instagram Reels, Video & Foto Downloader", desc: "Unduh video Instagram Reels, postingan feed, carousel, dan foto resolusi asli (1080p) gratis tanpa login.", placeholder: "Tempel tautan Reels atau IG (https://www.instagram.com/reel/...)", badge: "Instagram Reels & Post HD", icon: "fa-brands fa-instagram", heroClass: "from-purple-900 via-pink-700 to-orange-600" },
-            facebook: { name: "Facebook", title: "Facebook Video & FB Reels Downloader", desc: "Unduh video publik Facebook, FB Reels, dan tautan pendek fb.watch dalam resolusi Full HD 1080p.", placeholder: "Tempel tautan Facebook (https://www.facebook.com/...)", badge: "Facebook & Reels HD", icon: "fa-brands fa-facebook", heroClass: "from-blue-900 via-blue-700 to-sky-800" },
-            youtube: { name: "YouTube & Shorts", title: "YouTube & YT Shorts Downloader HD & MP3", desc: "Unduh video YouTube maupun video vertikal YouTube Shorts resolusi 1080p Full HD atau konversi ke MP3.", placeholder: "Tempel tautan YouTube atau Shorts (https://youtube.com/shorts/...)", badge: "YouTube 1080p & Shorts", icon: "fa-brands fa-youtube", heroClass: "from-neutral-950 via-red-950 to-neutral-900" },
-            x: { name: "X (Twitter)", title: "X (Twitter) Video & GIF Downloader", desc: "Simpan video dari postingan X (Twitter) dan animasi GIF ke dalam format MP4 berkualitas tinggi.", placeholder: "Tempel tautan X atau Twitter (https://x.com/.../status/...)", badge: "X / Twitter Video & GIF", icon: "fa-brands fa-x-twitter", heroClass: "from-black via-slate-900 to-sky-950" },
-            threads: { name: "Threads", title: "Threads Video, Foto & Voice Downloader", desc: "Unduh video dari postingan Threads, foto resolusi asli, dan rekaman suara ke format MP4/MP3.", placeholder: "Tempel tautan Threads (https://www.threads.net/@.../post/...)", badge: "Threads Media HD", icon: "fa-brands fa-threads", heroClass: "from-neutral-950 via-neutral-900 to-zinc-800" },
-            pinterest: { name: "Pinterest", title: "Pinterest Video MP4, Foto HD & GIF Downloader", desc: "Simpan video Pinterest MP4 kualitas HD, gambar wallpaper resolusi asli, dan animasi GIF.", placeholder: "Tempel tautan Pinterest (https://pin.it/...)", badge: "Pinterest Video • Foto • GIF", icon: "fa-brands fa-pinterest", heroClass: "from-red-900 via-rose-700 to-red-800" },
-            snackvideo: { name: "SnackVideo", title: "SnackVideo Downloader Tanpa Watermark", desc: "Unduh video SnackVideo kualitas HD (MP4) tanpa logo watermark dan simpan musiknya (MP3).", placeholder: "Tempel tautan SnackVideo (https://sck.io/...)", badge: "SnackVideo No Watermark", icon: "fa-solid fa-clapperboard", heroClass: "from-amber-700 via-orange-600 to-yellow-600" },
-            suno: { name: "Suno AI Music", title: "Suno AI Music & Song Downloader (MP3 / MP4)", desc: "Ekstrak lagu buatan Suno AI langsung dari CDN dalam format MP3 320kbps dan Video MP4.", placeholder: "Tempel tautan lagu Suno AI (https://suno.com/song/...)", badge: "Suno AI Studio Audio", icon: "fa-solid fa-music", heroClass: "from-orange-900 via-pink-900 to-purple-950" }
+            all: {
+                name: "Semua Platform",
+                title: "All-in-One Video & Audio Downloader",
+                desc: "Tempel tautan dari TikTok, IG Reels, Facebook, YouTube & Shorts, X, Threads, Pinterest, SnackVideo, atau Suno AI untuk mengunduh kualitas HD.",
+                placeholder: "Tempel tautan video, foto, atau lagu di sini...",
+                badge: "Deteksi Otomatis 9 Platform",
+                icon: "fa-solid fa-wand-magic-sparkles",
+                heroClass: "from-slate-900 via-indigo-950 to-slate-900"
+            },
+            tiktok: {
+                name: "TikTok",
+                title: "TikTok Video & MP3 Downloader Tanpa Watermark",
+                desc: "Simpan video TikTok kualitas Full HD (MP4) tanpa logo/tanda air atau ekstrak musiknya (MP3) dalam hitungan detik.",
+                placeholder: "Tempel tautan TikTok (https://vt.tiktok.com/...)",
+                badge: "TikTok No Watermark HD",
+                icon: "fa-brands fa-tiktok",
+                heroClass: "from-slate-950 via-zinc-900 to-rose-950"
+            },
+            instagram: {
+                name: "Instagram Reels",
+                title: "Instagram Reels, Video & Foto Downloader",
+                desc: "Unduh video Instagram Reels, postingan feed, carousel, dan foto resolusi asli (1080p) gratis tanpa login.",
+                placeholder: "Tempel tautan Reels atau IG (https://www.instagram.com/reel/...)",
+                badge: "Instagram Reels & Post HD",
+                icon: "fa-brands fa-instagram",
+                heroClass: "from-purple-900 via-pink-700 to-orange-600"
+            },
+            facebook: {
+                name: "Facebook",
+                title: "Facebook Video & FB Reels Downloader",
+                desc: "Unduh video publik Facebook, FB Reels, dan tautan pendek fb.watch dalam resolusi Full HD 1080p atau SD.",
+                placeholder: "Tempel tautan Facebook (https://www.facebook.com/... atau fb.watch)",
+                badge: "Facebook & Reels HD",
+                icon: "fa-brands fa-facebook",
+                heroClass: "from-blue-900 via-blue-700 to-sky-800"
+            },
+            youtube: {
+                name: "YouTube & Shorts",
+                title: "YouTube & YT Shorts Downloader HD & MP3",
+                desc: "Unduh video YouTube maupun video vertikal YouTube Shorts resolusi 1080p Full HD, 720p, atau konversi ke MP3.",
+                placeholder: "Tempel tautan YouTube atau Shorts (https://youtube.com/shorts/...)",
+                badge: "YouTube 1080p & Shorts",
+                icon: "fa-brands fa-youtube",
+                heroClass: "from-neutral-950 via-red-950 to-neutral-900"
+            },
+            x: {
+                name: "X (Twitter)",
+                title: "X (Twitter) Video & GIF Downloader",
+                desc: "Simpan video dari postingan X (Twitter) dan animasi GIF ke dalam format MP4 berkualitas tinggi (1080p / 720p).",
+                placeholder: "Tempel tautan X atau Twitter (https://x.com/.../status/...)",
+                badge: "X / Twitter Video & GIF",
+                icon: "fa-brands fa-x-twitter",
+                heroClass: "from-black via-slate-900 to-sky-950"
+            },
+            threads: {
+                name: "Threads",
+                title: "Threads Video, Foto & Voice Downloader",
+                desc: "Unduh video dari postingan Threads (by Instagram), foto resolusi asli, dan rekaman suara ke format MP4/MP3.",
+                placeholder: "Tempel tautan Threads (https://www.threads.net/@.../post/...)",
+                badge: "Threads Media HD",
+                icon: "fa-brands fa-threads",
+                heroClass: "from-neutral-950 via-neutral-900 to-zinc-800"
+            },
+            pinterest: {
+                name: "Pinterest",
+                title: "Pinterest Video MP4, Foto HD & GIF Downloader",
+                desc: "Simpan video Pinterest MP4 kualitas HD, gambar wallpaper resolusi asli (JPG/PNG), dan animasi GIF.",
+                placeholder: "Tempel tautan Pinterest (https://pin.it/... atau pinterest.com)",
+                badge: "Pinterest Video • Foto • GIF",
+                icon: "fa-brands fa-pinterest",
+                heroClass: "from-red-900 via-rose-700 to-red-800"
+            },
+            snackvideo: {
+                name: "SnackVideo",
+                title: "SnackVideo Downloader Tanpa Watermark",
+                desc: "Unduh video SnackVideo kualitas HD (MP4) tanpa logo watermark dan simpan musiknya (MP3).",
+                placeholder: "Tempel tautan SnackVideo (https://sck.io/... atau snackvideo.com)",
+                badge: "SnackVideo No Watermark",
+                icon: "fa-solid fa-clapperboard",
+                heroClass: "from-amber-700 via-orange-600 to-yellow-600"
+            },
+            suno: {
+                name: "Suno AI Music",
+                title: "Suno AI Music & Song Downloader (MP3 / MP4)",
+                desc: "Ekstrak lagu buatan Suno AI langsung dari CDN dalam format MP3 320kbps, Video MP4, dan Cover Art HD.",
+                placeholder: "Tempel tautan lagu Suno AI (https://suno.com/song/...)",
+                badge: "Suno AI Studio Audio",
+                icon: "fa-solid fa-music",
+                heroClass: "from-orange-900 via-pink-900 to-purple-950"
+            }
         };
 
         function selectPlatform(key) {
@@ -904,13 +950,16 @@
                     btn.classList.add('text-slate-300', 'hover:bg-slate-800');
                 }
             });
+
             document.getElementById('heroBadgeIcon').className = `${cfg.icon} text-white`;
             document.getElementById('heroBadgeText').textContent = cfg.badge;
             document.getElementById('heroTitle').textContent = cfg.title;
             document.getElementById('heroDesc').textContent = cfg.desc;
             document.getElementById('mediaUrlInput').placeholder = cfg.placeholder;
             document.getElementById('inputPlatformIcon').className = `${cfg.icon} text-indigo-600 pl-2 sm:pl-3.5 text-base sm:text-lg shrink-0`;
-            document.getElementById('heroCard').className = `bg-gradient-to-br ${cfg.heroClass} text-white rounded-3xl shadow-xl p-6 sm:p-10 text-center relative overflow-hidden transition-all duration-300`;
+
+            const heroCard = document.getElementById('heroCard');
+            heroCard.className = `bg-gradient-to-br ${cfg.heroClass} text-white rounded-3xl shadow-xl p-6 sm:p-10 text-center relative overflow-hidden transition-all duration-300`;
         }
 
         function detectPlatformFromUrl(url) {
@@ -1019,9 +1068,11 @@
                     const tikJson = await tikRes.json();
                     if (tikJson.code === 0 && tikJson.data) {
                         const v = tikJson.data;
+                        const mediaTitle = v.title || "Video TikTok Tanpa Watermark";
+                        logGenerateAnalytics('tiktok', mediaTitle, url);
                         renderResult({
                             platform: "TikTok",
-                            title: v.title || "Video TikTok Tanpa Watermark",
+                            title: mediaTitle,
                             author: v.author?.unique_id ? `@${v.author.unique_id}` : "@tiktok_creator",
                             thumb: v.cover,
                             hdUrl: v.hdplay || v.play,
@@ -1037,9 +1088,11 @@
                     const uuidMatch = url.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
                     if (uuidMatch) {
                         const id = uuidMatch[1];
+                        const sunoTitle = `Suno AI Track (${id.slice(0, 8)})`;
+                        logGenerateAnalytics('suno', sunoTitle, url);
                         renderResult({
                             platform: "Suno AI Music",
-                            title: `Suno AI Track (${id.slice(0, 8)})`,
+                            title: sunoTitle,
                             author: "@suno_creator",
                             thumb: `https://cdn2.suno.ai/image_${id}.jpeg`,
                             hdUrl: `https://cdn1.suno.ai/${id}.mp3`,
@@ -1060,9 +1113,12 @@
                     throw new Error(data.detail || `Gagal mengambil media dari ${platName}. Pastikan tautan bersifat publik.`);
                 }
 
+                const resTitle = data.title || `Media ${platName} Siap Diunduh`;
+                logGenerateAnalytics(detectedKey, resTitle, url);
+
                 renderResult({
                     platform: platName,
-                    title: data.title || `Media ${platName} Siap Diunduh`,
+                    title: resTitle,
                     author: data.author ? `@${data.author}` : `@creator`,
                     thumb: data.thumbnail || data.image_url,
                     hdUrl: data.download_url,
@@ -1156,6 +1212,7 @@
         }
 
         applyAdminConfig();
+        syncConfigFromSupabase();
         renderHistory();
     </script>
 </body>
