@@ -11,6 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- Font Awesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Supabase JS SDK v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -100,9 +102,14 @@
             <nav class="flex-grow py-4 px-3 space-y-1">
                 <p class="sidebar-section-title px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Menu Kelola</p>
 
-                <button onclick="switchTab('overview')" data-tab="overview" title="Ringkasan & API Server" class="nav-item admin-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white transition">
-                    <span class="w-6 text-center shrink-0"><i class="fa-solid fa-chart-pie"></i></span>
-                    <span class="nav-label truncate">Ringkasan & API</span>
+                <button onclick="switchTab('analytics')" data-tab="analytics" title="Statistik & Analitik" class="nav-item admin-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white transition">
+                    <span class="w-6 text-center shrink-0"><i class="fa-solid fa-chart-line"></i></span>
+                    <span class="nav-label truncate">Statistik & Analitik</span>
+                </button>
+
+                <button onclick="switchTab('overview')" data-tab="overview" title="Database & API Server" class="nav-item admin-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition">
+                    <span class="w-6 text-center shrink-0"><i class="fa-solid fa-database"></i></span>
+                    <span class="nav-label truncate">Database & API</span>
                 </button>
 
                 <button onclick="switchTab('platforms')" data-tab="platforms" title="Kelola 9 Platform" class="nav-item admin-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition">
@@ -143,19 +150,18 @@
                     <button onclick="toggleSidebarCollapse()" class="hidden lg:flex w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 items-center justify-center" title="Mode Ikon Saja">
                         <i class="fa-solid fa-bars-staggered"></i>
                     </button>
-                    <h2 id="adminPageTitle" class="font-extrabold text-base sm:text-lg text-slate-900">Ringkasan Sistem & API</h2>
+                    <h2 id="adminPageTitle" class="font-extrabold text-base sm:text-lg text-slate-900">Statistik & Analitik Generate</h2>
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <button onclick="openExportModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/20 flex items-center gap-2 transition" title="Salin kode konfigurasi untuk dipasang permanen di index.html">
-                        <i class="fa-solid fa-code"></i>
-                        <span class="hidden sm:inline">Ekspor Kode Global</span>
-                        <span class="sm:hidden">Ekspor</span>
+                    <button onclick="refreshAnalytics()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold flex items-center gap-2 transition" title="Muat Ulang Data Analitik">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span class="hidden sm:inline">Refresh Data</span>
                     </button>
 
-                    <button onclick="saveAllSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 flex items-center gap-2 transition">
-                        <i class="fa-solid fa-floppy-disk"></i>
-                        <span>Simpan Perubahan</span>
+                    <button onclick="saveAllSettings()" id="saveSettingsBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 flex items-center gap-2 transition">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Simpan ke Database</span>
                     </button>
                 </div>
             </header>
@@ -168,35 +174,131 @@
 
             <main class="max-w-5xl w-full mx-auto p-4 sm:p-6 space-y-6">
 
-                <!-- TAB 1: RINGKASAN & API -->
-                <section id="tab-overview" class="admin-panel space-y-6">
+                <!-- TAB 0: STATISTIK & ANALITIK REAL-TIME -->
+                <section id="tab-analytics" class="admin-panel space-y-6">
+                    <!-- Kartu Ringkasan KPI -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Generate (Semua)</span>
+                            <div class="mt-2 flex items-center justify-between">
+                                <span id="kpiTotalAll" class="text-2xl font-black text-slate-900">0</span>
+                                <span class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-bolt"></i></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Generate Hari Ini</span>
+                            <div class="mt-2 flex items-center justify-between">
+                                <span id="kpiToday" class="text-2xl font-black text-emerald-600">0</span>
+                                <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-calendar-day"></i></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pengguna Mobile vs PC</span>
+                            <div class="mt-2 flex items-center justify-between">
+                                <span id="kpiMobileRatio" class="text-lg font-black text-slate-900">0% Mobile</span>
+                                <span class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center"><i class="fa-solid fa-mobile-screen"></i></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Platform Terpopuler</span>
+                            <div class="mt-2 flex items-center justify-between">
+                                <span id="kpiTopPlatform" class="text-lg font-black text-amber-600 truncate">-</span>
+                                <span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-trophy"></i></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Grafik Distribusi Per Platform & Riwayat Live -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <!-- Distribusi Platform -->
+                        <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+                            <div class="border-b border-slate-100 pb-3">
+                                <h3 class="font-extrabold text-sm text-slate-900">Distribusi Generate per Platform</h3>
+                                <p class="text-xs text-slate-500">Persentase penggunaan berdasarkan 9 layanan</p>
+                            </div>
+                            <div id="platformBreakdownBars" class="space-y-3 text-xs">
+                                <p class="text-slate-400 text-center py-6">Memuat data analitik...</p>
+                            </div>
+                        </div>
+
+                        <!-- Tabel Aktivitas Generate Terakhir -->
+                        <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+                            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                                <div>
+                                    <h3 class="font-extrabold text-sm text-slate-900">Aktivitas Generate Terakhir (Live)</h3>
+                                    <p class="text-xs text-slate-500">15 permintaan download terbaru dari pengunjung</p>
+                                </div>
+                                <button onclick="clearAnalyticsLogs()" class="text-xs font-bold text-rose-500 hover:text-rose-700 transition">Reset Log</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 text-slate-400 uppercase text-[10px]">
+                                            <th class="py-2 pr-2">Platform</th>
+                                            <th class="py-2 px-2">Judul / Tautan</th>
+                                            <th class="py-2 px-2">Perangkat</th>
+                                            <th class="py-2 pl-2 text-right">Waktu</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="recentLogsTableBody" class="divide-y divide-slate-100">
+                                        <tr><td colspan="4" class="py-6 text-center text-slate-400">Belum ada data log...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 1: RINGKASAN & DATABASE SUPABASE -->
+                <section id="tab-overview" class="admin-panel hidden space-y-6">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                            <span class="text-xs font-bold text-slate-400 uppercase">Total Platform</span>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Status Database Supabase</span>
                             <div class="mt-2 flex items-center justify-between">
-                                <span id="statActivePlatforms" class="text-2xl font-black text-slate-900">9 / 9 Aktif</span>
-                                <span class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-layer-group"></i></span>
+                                <span id="statDbStatus" class="text-lg font-extrabold text-amber-500">Belum Dikonfigurasi</span>
+                                <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-database"></i></span>
                             </div>
                         </div>
                         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
                             <span class="text-xs font-bold text-slate-400 uppercase">Status Backend Vercel</span>
                             <div class="mt-2 flex items-center justify-between">
                                 <span id="statApiStatus" class="text-lg font-extrabold text-emerald-600">Mengecek...</span>
-                                <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-server"></i></span>
+                                <span class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-server"></i></span>
                             </div>
                         </div>
                         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                            <span class="text-xs font-bold text-slate-400 uppercase">Status Monetisasi</span>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Total Platform Aktif</span>
                             <div class="mt-2 flex items-center justify-between">
-                                <span id="statAdsStatus" class="text-lg font-extrabold text-amber-600">7 Slot Aktif</span>
-                                <span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-dollar-sign"></i></span>
+                                <span id="statActivePlatforms" class="text-2xl font-black text-slate-900">9 / 9 Aktif</span>
+                                <span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-layer-group"></i></span>
                             </div>
                         </div>
                     </div>
 
+                    <!-- Kredensial Supabase -->
                     <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-                        <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Pengaturan Umum & Koneksi Server</h3>
-                        
+                        <div class="border-b border-slate-100 pb-3">
+                            <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-bolt text-emerald-500"></i> Koneksi Database Supabase (Real-Time Sync)
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Masukkan Project URL dan Anon Public Key dari dashboard Supabase agar iklan & statistik tersinkronisasi ke seluruh perangkat.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Supabase Project URL</label>
+                                <input type="url" id="cfgSupabaseUrl" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500" placeholder="https://xxxxxxxxxxxx.supabase.co">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Supabase Anon Public Key</label>
+                                <input type="text" id="cfgSupabaseKey" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pengaturan Identitas & API Endpoint -->
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+                        <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Pengaturan Umum & Koneksi Server Downloader</h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Brand Website</label>
@@ -291,18 +393,12 @@
                         </div>
                     </div>
 
-                    <!-- Kotak Ekspor Kode Konfigurasi Global -->
-                    <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                        <div>
-                            <h4 class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
-                                <i class="fa-solid fa-globe text-emerald-600"></i>
-                                Publikasikan Iklan ke Semua Pengunjung (HP & Desktop)
-                            </h4>
-                            <p class="text-[11px] text-emerald-700 mt-0.5">Setelah klik <strong>Simpan Perubahan</strong>, klik tombol di samping untuk menyalin kode konfigurasi permanen dan tempelkan ke bagian <code>GLOBAL_DEFAULT_CONFIG</code> di <code>index.html</code>.</p>
-                        </div>
-                        <button type="button" onclick="openExportModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0 transition">
-                            <i class="fa-solid fa-file-export mr-1"></i> Ekspor Kode Konfigurasi
-                        </button>
+                    <!-- Kotak Info Sinkronisasi Database -->
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3">
+                        <i class="fa-solid fa-circle-check text-emerald-600 text-lg shrink-0"></i>
+                        <p class="text-xs text-emerald-800">
+                            <strong>Sinkronisasi Otomatis Aktif:</strong> Setelah Anda mengisi kredensial Supabase di tab <em>Database & API</em> (dan menanamkannya di <code>index.html</code>), setiap perubahan slot iklan yang Anda simpan di sini langsung diperbarui untuk seluruh pengunjung di HP & Desktop.
+                        </p>
                     </div>
                 </section>
 
@@ -327,55 +423,54 @@
         </div>
     </div>
 
-    <!-- MODAL EKSPOR KODE KONFIGURASI GLOBAL -->
-    <div id="exportModal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                    <h3 class="font-extrabold text-base sm:text-lg text-slate-900">Ekspor Kode Konfigurasi Permanen</h3>
-                    <p class="text-xs text-slate-500">Salin kode di bawah ini dan gantikan bagian <code>const GLOBAL_DEFAULT_CONFIG = { ... };</code> di dalam <code>index.html</code>.</p>
-                </div>
-                <button onclick="closeExportModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <textarea id="exportedConfigTextarea" rows="12" readonly class="w-full p-3.5 rounded-2xl bg-slate-950 text-emerald-400 font-mono text-xs border border-slate-800 focus:outline-none"></textarea>
-
-            <div class="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1">
-                <button type="button" onclick="closeExportModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                    Tutup
-                </button>
-                <button type="button" onclick="copyExportedConfig()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 transition">
-                    <i class="fa-regular fa-copy"></i>
-                    <span>Salin Kode Konfigurasi</span>
-                </button>
-            </div>
-        </div>
-    </div>
-
     <script>
+        // ============================================================
+        // KONFIGURASI DEFAULT KONEKSI SUPABASE (ISI SEKALI SAJA)
+        // ============================================================
+        const DEFAULT_SUPABASE_URL = "https://GANTI-PROJECT-ID.supabase.co";
+        const DEFAULT_SUPABASE_ANON_KEY = "GANTI-DENGAN-SUPABASE-ANON-PUBLIC-KEY-ANDA";
+
         const STORAGE_CONFIG_KEY = "savevidpro_admin_config_v1";
         const STORAGE_PIN_KEY = "savevidpro_admin_pin_v1";
+        const STORAGE_SB_URL = "savevidpro_sb_url";
+        const STORAGE_SB_KEY = "savevidpro_sb_key";
         const SESSION_AUTH_KEY = "savevidpro_admin_unlocked";
 
         const PLATFORM_LIST = [
-            { id: "tiktok", name: "TikTok (No WM)", icon: "fa-brands fa-tiktok text-slate-900" },
-            { id: "instagram", name: "IG Reels & Post", icon: "fa-brands fa-instagram text-pink-600" },
-            { id: "facebook", name: "Facebook & Reels", icon: "fa-brands fa-facebook text-blue-600" },
-            { id: "youtube", name: "YouTube & Shorts", icon: "fa-brands fa-youtube text-red-600" },
-            { id: "x", name: "X (Twitter)", icon: "fa-brands fa-x-twitter text-slate-900" },
-            { id: "threads", name: "Threads Media", icon: "fa-brands fa-threads text-slate-900" },
-            { id: "pinterest", name: "Pinterest HD", icon: "fa-brands fa-pinterest text-rose-600" },
-            { id: "snackvideo", name: "SnackVideo", icon: "fa-solid fa-clapperboard text-amber-500" },
-            { id: "suno", name: "Suno AI Music", icon: "fa-solid fa-music text-orange-600" }
+            { id: "tiktok", name: "TikTok (No WM)", icon: "fa-brands fa-tiktok text-slate-900", barColor: "bg-slate-900" },
+            { id: "instagram", name: "IG Reels & Post", icon: "fa-brands fa-instagram text-pink-600", barColor: "bg-pink-600" },
+            { id: "facebook", name: "Facebook & Reels", icon: "fa-brands fa-facebook text-blue-600", barColor: "bg-blue-600" },
+            { id: "youtube", name: "YouTube & Shorts", icon: "fa-brands fa-youtube text-red-600", barColor: "bg-red-600" },
+            { id: "x", name: "X (Twitter)", icon: "fa-brands fa-x-twitter text-slate-900", barColor: "bg-slate-800" },
+            { id: "threads", name: "Threads Media", icon: "fa-brands fa-threads text-slate-900", barColor: "bg-zinc-700" },
+            { id: "pinterest", name: "Pinterest HD", icon: "fa-brands fa-pinterest text-rose-600", barColor: "bg-rose-600" },
+            { id: "snackvideo", name: "SnackVideo", icon: "fa-solid fa-clapperboard text-amber-500", barColor: "bg-amber-500" },
+            { id: "suno", name: "Suno AI Music", icon: "fa-solid fa-music text-orange-600", barColor: "bg-orange-600" }
         ];
+
+        function getSupabaseCredentials() {
+            const url = localStorage.getItem(STORAGE_SB_URL) || DEFAULT_SUPABASE_URL;
+            const key = localStorage.getItem(STORAGE_SB_KEY) || DEFAULT_SUPABASE_ANON_KEY;
+            return { url, key };
+        }
+
+        function initSupabaseClient() {
+            const { url, key } = getSupabaseCredentials();
+            if (!url || !key || url.includes("GANTI-PROJECT-ID")) return null;
+            try {
+                return window.supabase.createClient(url, key);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        let supabaseClient = initSupabaseClient();
 
         function getSavedPin() {
             return localStorage.getItem(STORAGE_PIN_KEY) || "123456";
         }
 
-        function getConfig() {
+        function getLocalConfig() {
             try {
                 const raw = localStorage.getItem(STORAGE_CONFIG_KEY);
                 if (raw) return JSON.parse(raw);
@@ -385,9 +480,7 @@
                 apiEndpoint: "https://savidpro.vercel.app/api/download",
                 adsEnabled: true,
                 adDirectUrl: "",
-                adTexts: {
-                    ad3: "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Sponsor)"
-                },
+                adTexts: { ad3: "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Sponsor)" },
                 adCodes: {},
                 enabledPlatforms: {
                     tiktok: true, instagram: true, facebook: true, youtube: true,
@@ -396,12 +489,25 @@
             };
         }
 
-        let currentConfig = getConfig();
+        let currentConfig = getLocalConfig();
 
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             const pin = document.getElementById('adminPinInput').value.trim();
-            if (pin === getSavedPin()) {
+
+            // Cek PIN dari Supabase jika tersedia, fallback ke PIN lokal
+            let validPin = getSavedPin();
+            if (supabaseClient) {
+                try {
+                    const { data } = await supabaseClient.from('site_settings').select('admin_pin').eq('id', 1).single();
+                    if (data && data.admin_pin) {
+                        validPin = data.admin_pin;
+                        localStorage.setItem(STORAGE_PIN_KEY, validPin);
+                    }
+                } catch (err) {}
+            }
+
+            if (pin === validPin) {
                 sessionStorage.setItem(SESSION_AUTH_KEY, "true");
                 unlockDashboard();
             } else {
@@ -409,11 +515,35 @@
             }
         });
 
-        function unlockDashboard() {
+        async function unlockDashboard() {
             document.getElementById('loginGate').classList.add('hidden');
             document.getElementById('adminDashboard').classList.remove('hidden');
+
+            await loadConfigFromDatabase();
             populateFormFields();
             testApiConnection();
+            refreshAnalytics();
+        }
+
+        async function loadConfigFromDatabase() {
+            const dbStatusEl = document.getElementById('statDbStatus');
+            if (!supabaseClient) {
+                dbStatusEl.textContent = "Mode Lokal (Isi URL Supabase)";
+                dbStatusEl.className = "text-sm font-extrabold text-amber-600";
+                return;
+            }
+            try {
+                const { data, error } = await supabaseClient.from('site_settings').select('config').eq('id', 1).single();
+                if (!error && data && data.config && Object.keys(data.config).length > 0) {
+                    currentConfig = { ...currentConfig, ...data.config };
+                    localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(currentConfig));
+                }
+                dbStatusEl.textContent = "Terhubung (Cloud Sync)";
+                dbStatusEl.className = "text-sm font-extrabold text-emerald-600";
+            } catch (err) {
+                dbStatusEl.textContent = "Gagal Koneksi DB";
+                dbStatusEl.className = "text-sm font-extrabold text-rose-600";
+            }
         }
 
         function logoutAdmin() {
@@ -442,7 +572,8 @@
 
         function switchTab(tabId) {
             const titles = {
-                overview: "Ringkasan Sistem & API",
+                analytics: "Statistik & Analitik Generate",
+                overview: "Database Supabase & API Server",
                 platforms: "Kelola 9 Platform Downloader",
                 ads: "Kontrol Slot Iklan Monetisasi",
                 security: "Keamanan & PIN Admin"
@@ -469,6 +600,10 @@
         }
 
         function populateFormFields() {
+            const { url, key } = getSupabaseCredentials();
+            document.getElementById('cfgSupabaseUrl').value = url.includes("GANTI-PROJECT-ID") ? "" : url;
+            document.getElementById('cfgSupabaseKey').value = key.includes("GANTI-DENGAN") ? "" : key;
+
             document.getElementById('cfgBrandName').value = currentConfig.brandName || "SaveVidPro";
             document.getElementById('cfgApiEndpoint').value = currentConfig.apiEndpoint || "https://savidpro.vercel.app/api/download";
             document.getElementById('cfgAdsEnabled').checked = currentConfig.adsEnabled !== false;
@@ -480,12 +615,12 @@
             const codes = currentConfig.adCodes || {};
             document.getElementById('cfgHeadScript').value = codes.headScript || "";
             document.getElementById('cfgSocialPopCode').value = codes.socialPopCode || "";
-            document.getElementById('cfgAd1Code').value = codes.ad1Code || ads.ad1 || "";
-            document.getElementById('cfgAd2Code').value = codes.ad2Code || ads.ad2 || "";
-            document.getElementById('cfgAd4Code').value = codes.ad4Code || ads.ad4 || "";
-            document.getElementById('cfgAd5Code').value = codes.ad5Code || ads.ad5 || "";
-            document.getElementById('cfgAd6Code').value = codes.ad6Code || ads.ad6 || "";
-            document.getElementById('cfgAd7Code').value = codes.ad7Code || ads.ad7 || "";
+            document.getElementById('cfgAd1Code').value = codes.ad1Code || "";
+            document.getElementById('cfgAd2Code').value = codes.ad2Code || "";
+            document.getElementById('cfgAd4Code').value = codes.ad4Code || "";
+            document.getElementById('cfgAd5Code').value = codes.ad5Code || "";
+            document.getElementById('cfgAd6Code').value = codes.ad6Code || "";
+            document.getElementById('cfgAd7Code').value = codes.ad7Code || "";
 
             const grid = document.getElementById('platformTogglesGrid');
             grid.innerHTML = PLATFORM_LIST.map(p => {
@@ -507,10 +642,17 @@
         function updateStatsSummary() {
             const activeCount = Object.values(currentConfig.enabledPlatforms || {}).filter(Boolean).length;
             document.getElementById('statActivePlatforms').textContent = `${activeCount} / 9 Aktif`;
-            document.getElementById('statAdsStatus').textContent = currentConfig.adsEnabled ? "7 Slot Aktif" : "Dinonaktifkan";
         }
 
-        function saveAllSettings() {
+        async function saveAllSettings() {
+            const sbUrlInput = document.getElementById('cfgSupabaseUrl').value.trim();
+            const sbKeyInput = document.getElementById('cfgSupabaseKey').value.trim();
+            if (sbUrlInput && sbKeyInput) {
+                localStorage.setItem(STORAGE_SB_URL, sbUrlInput);
+                localStorage.setItem(STORAGE_SB_KEY, sbKeyInput);
+                supabaseClient = initSupabaseClient();
+            }
+
             const enabledPlatforms = {};
             document.querySelectorAll('[data-plat-toggle]').forEach(cb => {
                 enabledPlatforms[cb.dataset.platToggle] = cb.checked;
@@ -540,18 +682,148 @@
 
             localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(currentConfig));
             updateStatsSummary();
-            showToast("Pengaturan & kode iklan (termasuk Slot 4 Native) berhasil disimpan!");
+
+            if (supabaseClient) {
+                const btn = document.getElementById('saveSettingsBtn');
+                btn.disabled = true;
+                try {
+                    const { error } = await supabaseClient
+                        .from('site_settings')
+                        .upsert({ id: 1, config: currentConfig, updated_at: new Date().toISOString() });
+
+                    if (error) throw error;
+                    document.getElementById('statDbStatus').textContent = "Terhubung (Cloud Sync)";
+                    document.getElementById('statDbStatus').className = "text-sm font-extrabold text-emerald-600";
+                    showToast("Tersimpan ke Database Supabase! Perubahan langsung aktif di semua perangkat.");
+                } catch (err) {
+                    showToast("Tersimpan lokal, namun gagal sinkron ke Supabase: " + err.message);
+                } finally {
+                    btn.disabled = false;
+                }
+            } else {
+                showToast("Tersimpan lokal! Isi URL & Key Supabase di tab Database agar sinkron ke semua HP.");
+            }
         }
 
-        function updateAdminPin() {
+        async function updateAdminPin() {
             const newPin = document.getElementById('cfgNewPin').value.trim();
             if (newPin.length < 4) {
                 showToast("PIN minimal 4 karakter!");
                 return;
             }
             localStorage.setItem(STORAGE_PIN_KEY, newPin);
+            if (supabaseClient) {
+                await supabaseClient.from('site_settings').upsert({ id: 1, config: currentConfig, admin_pin: newPin });
+            }
             document.getElementById('cfgNewPin').value = "";
-            showToast("PIN Admin berhasil diperbarui!");
+            showToast("PIN Admin berhasil diperbarui ke database!");
+        }
+
+        // ============================================================
+        // ANALITIK & STATISTIK GENERATE DARI SUPABASE
+        // ============================================================
+        async function refreshAnalytics() {
+            if (!supabaseClient) {
+                document.getElementById('platformBreakdownBars').innerHTML = `<p class="text-xs text-amber-600 bg-amber-50 p-3 rounded-xl border border-amber-200">Hubungkan database Supabase di tab <strong>Database & API</strong> untuk melihat statistik real-time pengunjung.</p>`;
+                return;
+            }
+
+            try {
+                // Ambil seluruh log (maksimal 2000 terakhir untuk kalkulasi cepat)
+                const { data: logs, error } = await supabaseClient
+                    .from('download_logs')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(2000);
+
+                if (error) throw error;
+                const rows = logs || [];
+
+                // 1. Total Semua
+                document.getElementById('kpiTotalAll').textContent = rows.length.toLocaleString('id-ID');
+
+                // 2. Generate Hari Ini
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const todayCount = rows.filter(r => r.created_at && r.created_at.startsWith(todayStr)).length;
+                document.getElementById('kpiToday').textContent = todayCount.toLocaleString('id-ID');
+
+                // 3. Rasio Mobile
+                const mobileCount = rows.filter(r => r.device_type === 'mobile').length;
+                const mobilePct = rows.length ? Math.round((mobileCount / rows.length) * 100) : 0;
+                document.getElementById('kpiMobileRatio').textContent = `${mobilePct}% Mobile`;
+
+                // 4. Hitung Per Platform
+                const counts = {};
+                rows.forEach(r => {
+                    const key = (r.platform || 'other').toLowerCase();
+                    counts[key] = (counts[key] || 0) + 1;
+                });
+
+                let topPlat = "-";
+                let maxCount = 0;
+                PLATFORM_LIST.forEach(p => {
+                    const c = counts[p.id] || 0;
+                    if (c > maxCount) {
+                        maxCount = c;
+                        topPlat = p.name.split(' ')[0];
+                    }
+                });
+                document.getElementById('kpiTopPlatform').textContent = maxCount > 0 ? `${topPlat} (${maxCount})` : "-";
+
+                // Render Bar Grafik Platform
+                const total = rows.length || 1;
+                document.getElementById('platformBreakdownBars').innerHTML = PLATFORM_LIST.map(p => {
+                    const c = counts[p.id] || 0;
+                    const pct = rows.length ? Math.round((c / total) * 100) : 0;
+                    return `
+                        <div>
+                            <div class="flex justify-between font-bold text-slate-700 mb-1">
+                                <span><i class="${p.icon} w-4 mr-1"></i>${p.name}</span>
+                                <span>${c} (${pct}%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="${p.barColor} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                // Render Tabel 15 Log Terbaru
+                const recent = rows.slice(0, 15);
+                const tbody = document.getElementById('recentLogsTableBody');
+                if (!recent.length) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">Belum ada aktivitas generate yang tercatat.</td></tr>`;
+                } else {
+                    tbody.innerHTML = recent.map(r => {
+                        const time = new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                        const date = new Date(r.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+                        const devBadge = r.device_type === 'mobile'
+                            ? `<span class="px-2 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold">HP</span>`
+                            : `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">PC</span>`;
+                        return `
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 pr-2 font-bold uppercase text-indigo-600">${r.platform}</td>
+                                <td class="py-2.5 px-2 max-w-[180px] truncate text-slate-700" title="${r.media_url || ''}">${r.media_title || r.media_url || '-'}</td>
+                                <td class="py-2.5 px-2">${devBadge}</td>
+                                <td class="py-2.5 pl-2 text-right text-slate-400 whitespace-nowrap">${date}, ${time}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            } catch (err) {
+                showToast("Gagal memuat analitik: " + err.message);
+            }
+        }
+
+        async function clearAnalyticsLogs() {
+            if (!supabaseClient) return;
+            try {
+                await supabaseClient.from('download_logs').delete().neq('id', 0);
+                refreshAnalytics();
+                showToast("Log analitik berhasil direset.");
+            } catch (err) {
+                showToast("Gagal menghapus log: " + err.message);
+            }
         }
 
         async function testApiConnection() {
@@ -579,36 +851,6 @@
             document.getElementById('toastText').textContent = msg;
             toast.classList.remove('hidden');
             setTimeout(() => toast.classList.add('hidden'), 3500);
-        }
-
-        // ============================================================
-        // EKSPOR KONFIGURASI GLOBAL UNTUK DITANAM KE INDEX.HTML
-        // ============================================================
-        function openExportModal() {
-            // Pastikan perubahan terbaru di form ikut tersimpan sebelum diekspor
-            saveAllSettings();
-
-            const jsonFormatted = JSON.stringify(currentConfig, null, 4);
-            const exportCode = `const GLOBAL_DEFAULT_CONFIG = ${jsonFormatted};`;
-
-            document.getElementById('exportedConfigTextarea').value = exportCode;
-            document.getElementById('exportModal').classList.remove('hidden');
-        }
-
-        function closeExportModal() {
-            document.getElementById('exportModal').classList.add('hidden');
-        }
-
-        function copyExportedConfig() {
-            const textarea = document.getElementById('exportedConfigTextarea');
-            textarea.select();
-            textarea.setSelectionRange(0, 99999);
-            try {
-                document.execCommand('copy');
-                showToast("Kode GLOBAL_DEFAULT_CONFIG berhasil disalin ke clipboard!");
-            } catch (err) {
-                showToast("Silakan tekan Ctrl+C untuk menyalin kode.");
-            }
         }
     </script>
 </body>
