@@ -162,7 +162,6 @@
 
                 <!-- TAB 1: RINGKASAN & API -->
                 <section id="tab-overview" class="admin-panel space-y-6">
-                    <!-- Stat Cards -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
                             <span class="text-xs font-bold text-slate-400 uppercase">Total Platform</span>
@@ -187,7 +186,6 @@
                         </div>
                     </div>
 
-                    <!-- Pengaturan Identitas & API Endpoint -->
                     <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
                         <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Pengaturan Umum & Koneksi Server</h3>
                         
@@ -211,49 +209,77 @@
                 <section id="tab-platforms" class="admin-panel hidden bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
                     <div class="border-b border-slate-100 pb-3">
                         <h3 class="font-extrabold text-base text-slate-900">Aktifkan / Nonaktifkan Platform Downloader</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Platform yang dimatikan akan otomatis disembunyikan dari sidebar beranda pengunjung.</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Platform yang dimatikan akan otomatis disembunyikan dari menu beranda pengunjung.</p>
                     </div>
 
                     <div id="platformTogglesGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
                 </section>
 
-                <!-- TAB 3: PENGATURAN SLOT IKLAN -->
-                <section id="tab-ads" class="admin-panel hidden bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
+                <!-- TAB 3: PENGATURAN SLOT IKLAN LENGKAP (SLOT 1 SAMPAI 7 + GLOBAL) -->
+                <section id="tab-ads" class="admin-panel hidden bg-white p-6 rounded-2xl border border-slate-200 space-y-6">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <div>
-                            <h3 class="font-extrabold text-base text-slate-900">Kontrol Monetisasi & 7 Slot Iklan</h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Matikan atau hidupkan seluruh banner iklan sekaligus atau ubah teks sponsor.</p>
+                            <h3 class="font-extrabold text-base text-slate-900">Kontrol Monetisasi Multi-Network (AdSense, Adsterra, HilltopAds, MGID)</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Tempel kode skrip iklan (HTML/JS) di masing-masing slot. Kosongkan jika ingin memakai tampilan default.</p>
                         </div>
-                        <label class="inline-flex items-center gap-2.5 cursor-pointer bg-slate-100 px-3.5 py-2 rounded-xl">
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer bg-slate-100 px-3.5 py-2 rounded-xl shrink-0">
                             <input type="checkbox" id="cfgAdsEnabled" class="w-4 h-4 accent-indigo-600 rounded">
-                            <span class="text-xs font-bold text-slate-800">Tampilkan Semua Iklan</span>
+                            <span class="text-xs font-bold text-slate-800">Aktifkan Semua Iklan</span>
                         </label>
                     </div>
 
+                    <!-- Global Head & Popunder/Social Bar -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-800 mb-1">Global Head Script (AdSense Auto Ads / Meta Verifikasi)</label>
+                            <textarea id="cfgHeadScript" rows="3" placeholder="<script async src='https://pagead2.googlesyndication.com/...'></script>" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-800 mb-1">Global Social Bar / Popunder (Adsterra / HilltopAds)</label>
+                            <textarea id="cfgSocialPopCode" rows="3" placeholder="<script type='text/javascript' src='//pl12345.highcpmgate.com/...'></script>" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Direct Link Slot 3 -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 1: Top Leaderboard (728x90)</label>
-                            <input type="text" id="cfgAd1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 3: Teks Direct Link di Kartu Hasil</label>
+                            <input type="text" id="cfgAd3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs" placeholder="⚡ Download Kecepatan Penuh Tanpa Batas">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 2: Below Input High-CTR (336x280)</label>
-                            <input type="text" id="cfgAd2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 3: URL Direct Link (Adsterra / HilltopAds Smartlink)</label>
+                            <input type="url" id="cfgAdDirectUrl" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs" placeholder="https://www.highcpmgate.com/...">
+                        </div>
+                    </div>
+
+                    <!-- Kode Banner Per Slot (1, 2, 4, 5, 6, 7) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 1: Top Leaderboard (728x90 / Responsive)</label>
+                            <textarea id="cfgAd1Code" rows="3" placeholder="Tempel kode HTML/JS banner AdSense / Adsterra / HilltopAds..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 3: Direct Link di Dalam Kartu Hasil</label>
-                            <input type="text" id="cfgAd3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 2: Below Input High-CTR (336x280 / 300x250)</label>
+                            <textarea id="cfgAd2Code" rows="3" placeholder="Tempel kode HTML/JS banner..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+                        <div class="sm:col-span-2 bg-indigo-50/60 p-4 rounded-2xl border border-indigo-200">
+                            <label class="block text-xs font-extrabold text-indigo-900 mb-1">
+                                <i class="fa-solid fa-table-cells-large mr-1 text-indigo-600"></i>
+                                Slot 4: Rekomendasi Sponsor — Native Banner / Multiplex Grid (Adsterra Native / MGID / AdSense)
+                            </label>
+                            <textarea id="cfgAd4Code" rows="3" placeholder="Tempel kode skrip Native Banner Adsterra (<script async='async' data-cfasync='false' src='...'></script><div id='container-...'></div>) atau widget MGID / AdSense Multiplex di sini..." class="w-full px-3 py-2 rounded-xl border border-indigo-300 text-xs font-mono bg-white focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 5: Right Sidebar Sticky (300x250)</label>
-                            <input type="text" id="cfgAd5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 5: Right Sidebar Sticky (300x250 / 160x600)</label>
+                            <textarea id="cfgAd5Code" rows="3" placeholder="Tempel kode banner sidebar..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 6: Sticky Bottom Anchor Ad</label>
-                            <input type="text" id="cfgAd6" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 6: Sticky Bottom Anchor Ad (320x50 / 728x90)</label>
+                            <textarea id="cfgAd6Code" rows="3" placeholder="Tempel kode banner melayang bawah..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 7: Modal Popup Sebelum Unduh</label>
-                            <input type="text" id="cfgAd7" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Slot 7: Modal Popup Sebelum Unduh (300x250)</label>
+                            <textarea id="cfgAd7Code" rows="3" placeholder="Tempel kode banner modal..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
                         </div>
                     </div>
                 </section>
@@ -309,14 +335,11 @@
                 brandName: "SaveVidPro",
                 apiEndpoint: "https://savidpro.vercel.app/api/download",
                 adsEnabled: true,
+                adDirectUrl: "",
                 adTexts: {
-                    ad1: "Slot Iklan Utama Atas (Dikelola dari Dashboard Admin)",
-                    ad2: "Slot Iklan Utama Tepat di Bawah Form Download",
-                    ad3: "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Iklan)",
-                    ad5: "Slot Iklan Kanan Sticky",
-                    ad6: "Iklan melayang di bawah layar (bisa ditutup)",
-                    ad7: "Iklan tampil sebelum unduhan dimulai"
+                    ad3: "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Sponsor)"
                 },
+                adCodes: {},
                 enabledPlatforms: {
                     tiktok: true, instagram: true, facebook: true, youtube: true,
                     x: true, threads: true, pinterest: true, snackvideo: true, suno: true
@@ -326,7 +349,6 @@
 
         let currentConfig = getConfig();
 
-        // Login Gate Logic
         document.getElementById('loginForm').addEventListener('submit', function(e) {
             e.preventDefault();
             const pin = document.getElementById('adminPinInput').value.trim();
@@ -354,7 +376,6 @@
             unlockDashboard();
         }
 
-        // Sidebar & Tab Navigation
         function toggleSidebarCollapse() {
             const sb = document.getElementById('adminSidebar');
             const isCollapsed = sb.classList.toggle('sidebar-collapsed');
@@ -402,14 +423,20 @@
             document.getElementById('cfgBrandName').value = currentConfig.brandName || "SaveVidPro";
             document.getElementById('cfgApiEndpoint').value = currentConfig.apiEndpoint || "https://savidpro.vercel.app/api/download";
             document.getElementById('cfgAdsEnabled').checked = currentConfig.adsEnabled !== false;
+            document.getElementById('cfgAdDirectUrl').value = currentConfig.adDirectUrl || "";
 
             const ads = currentConfig.adTexts || {};
-            document.getElementById('cfgAd1').value = ads.ad1 || "";
-            document.getElementById('cfgAd2').value = ads.ad2 || "";
-            document.getElementById('cfgAd3').value = ads.ad3 || "";
-            document.getElementById('cfgAd5').value = ads.ad5 || "";
-            document.getElementById('cfgAd6').value = ads.ad6 || "";
-            document.getElementById('cfgAd7').value = ads.ad7 || "";
+            document.getElementById('cfgAd3').value = ads.ad3 || "⚡ Download Kecepatan Penuh Tanpa Batas (Klik Sponsor)";
+
+            const codes = currentConfig.adCodes || {};
+            document.getElementById('cfgHeadScript').value = codes.headScript || "";
+            document.getElementById('cfgSocialPopCode').value = codes.socialPopCode || "";
+            document.getElementById('cfgAd1Code').value = codes.ad1Code || ads.ad1 || "";
+            document.getElementById('cfgAd2Code').value = codes.ad2Code || ads.ad2 || "";
+            document.getElementById('cfgAd4Code').value = codes.ad4Code || ads.ad4 || "";
+            document.getElementById('cfgAd5Code').value = codes.ad5Code || ads.ad5 || "";
+            document.getElementById('cfgAd6Code').value = codes.ad6Code || ads.ad6 || "";
+            document.getElementById('cfgAd7Code').value = codes.ad7Code || ads.ad7 || "";
 
             const grid = document.getElementById('platformTogglesGrid');
             grid.innerHTML = PLATFORM_LIST.map(p => {
@@ -444,20 +471,27 @@
                 brandName: document.getElementById('cfgBrandName').value.trim() || "SaveVidPro",
                 apiEndpoint: document.getElementById('cfgApiEndpoint').value.trim() || "https://savidpro.vercel.app/api/download",
                 adsEnabled: document.getElementById('cfgAdsEnabled').checked,
+                adDirectUrl: document.getElementById('cfgAdDirectUrl').value.trim(),
                 adTexts: {
-                    ad1: document.getElementById('cfgAd1').value,
-                    ad2: document.getElementById('cfgAd2').value,
-                    ad3: document.getElementById('cfgAd3').value,
-                    ad5: document.getElementById('cfgAd5').value,
-                    ad6: document.getElementById('cfgAd6').value,
-                    ad7: document.getElementById('cfgAd7').value
+                    ...(currentConfig.adTexts || {}),
+                    ad3: document.getElementById('cfgAd3').value
+                },
+                adCodes: {
+                    headScript: document.getElementById('cfgHeadScript').value,
+                    socialPopCode: document.getElementById('cfgSocialPopCode').value,
+                    ad1Code: document.getElementById('cfgAd1Code').value,
+                    ad2Code: document.getElementById('cfgAd2Code').value,
+                    ad4Code: document.getElementById('cfgAd4Code').value,
+                    ad5Code: document.getElementById('cfgAd5Code').value,
+                    ad6Code: document.getElementById('cfgAd6Code').value,
+                    ad7Code: document.getElementById('cfgAd7Code').value
                 },
                 enabledPlatforms
             };
 
             localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(currentConfig));
             updateStatsSummary();
-            showToast("Pengaturan berhasil disimpan & diterapkan ke beranda!");
+            showToast("Pengaturan & kode iklan (termasuk Slot 4 Native) berhasil disimpan!");
         }
 
         function updateAdminPin() {
